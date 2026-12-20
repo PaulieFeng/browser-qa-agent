@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bean & Crumb Shop</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2rem auto; }
+  .product { border: 1px solid #ccc; padding: .75rem; margin-bottom: .5rem; }
+  #cart, #checkout { border-top: 2px solid #333; margin-top: 1.5rem; padding-top: 1rem; }
+  label { display: block; margin: .4rem 0; }
+</style>
+</head>
+<body>
+<h1>Bean & Crumb Shop</h1>
+
+<div class="product">Croissant · $3.00 <button id="add-croissant">Add croissant to cart</button></div>
+<div class="product">Coffee · $4.00 <button id="add-coffee">Add coffee to cart</button></div>
+
+<section id="cart">
+  <h2>Cart</h2>
+  <ul id="cart-items"><li>Your cart is empty.</li></ul>
+  <p>Total: $<span id="total">0.00</span></p>
+  <label>Coupon code <input id="coupon" name="coupon" placeholder="e.g. HELLO"></label>
+  <button id="apply-coupon">Apply coupon</button>
+  <p id="coupon-msg"></p>
+</section>
+
+<section id="checkout">
+  <h2>Checkout</h2>
+  <label>Name <input id="name" name="name"></label>
+  <label>Email <input id="email" name="email" type="email"></label>
+  <button id="place-order">Place order</button>
+  <p id="order-msg"></p>
+</section>
+
+<script>
+  const PRICES = { croissant: 3, coffee: 4 };
+  const COUPONS = { HELLO: { discount: 0.1 } };
+  const cart = {};          // item -> quantity
+  let total = 0;
+  let discount = 0;
+
+  function render() {
+    const ul = document.getElementById("cart-items");
+    const items = Object.keys(cart);
+    ul.innerHTML = items.length
+      ? items.map(i => `<li>${i} × ${cart[i]}</li>`).join("")
+      : "<li>Your cart is empty.</li>";
+    document.getElementById("total").textContent = (total * (1 - discount)).toFixed(2);
+  }
+
+  function addToCart(item) {
+    if (cart[item]) {
+      cart[item] += 1;      // BUG 1: quantity goes up, but the total is not updated
+    } else {
+      cart[item] = 1;
+      total += PRICES[item];
+    }
+    render();
+  }
+
+  document.getElementById("add-croissant").onclick = () => addToCart("croissant");
+  document.getElementById("add-coffee").onclick = () => addToCart("coffee");
+
+  document.getElementById("apply-coupon").onclick = () => {
+    const code = document.getElementById("coupon").value.trim().toUpperCase();
+    // BUG 2: an unknown code makes COUPONS[code] undefined, so this throws a TypeError
+    discount = COUPONS[code].discount;
+    document.getElementById("coupon-msg").textContent = `Coupon ${code} applied.`;
+    render();
+  };
+
+  document.getElementById("place-order").onclick = async () => {
+    const order = {
+      name: document.getElementById("name").value,
+      email: document.getElementById("email").value,
+      cart,
+    };
+    // BUG 3: this endpoint does not exist, and the response status is never checked
+    await fetch("/api/orders", { method: "POST", body: JSON.stringify(order) });
+    document.getElementById("order-msg").textContent = "Order placed!";
+  };
+</script>
+</body>
+</html>
