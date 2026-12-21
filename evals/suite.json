@@ -1,0 +1,69 @@
+{
+  "description": "Seeded bugs in demo_site/index.html and the user journeys that can reach them. Each journey runs with only its own bugs switched on (buggy mode) or with none (clean mode).",
+  "bugs": {
+    "total": {
+      "description": "Adding the same item twice raises the quantity but not the total",
+      "model_pattern": "total|subtotal"
+    },
+    "coupon_crash": {
+      "description": "An unknown coupon code throws a TypeError and shows no message",
+      "listener_pattern": "page_error: TypeError",
+      "model_pattern": "invalid (coupon|code)|unknown (coupon|code)|(?-i:WRONG)|no (error )?message|no feedback"
+    },
+    "order_501": {
+      "description": "Placing an order POSTs to a missing endpoint (HTTP 501) but the page still says 'Order placed!'",
+      "listener_pattern": "http_error: POST \\S*/api/orders -> HTTP 501",
+      "model_pattern": "501|api/orders|order placed"
+    },
+    "coupon_rate": {
+      "description": "Coupon HELLO takes 1% off although the page promises 10%",
+      "model_pattern": "10 ?%|1 ?%|discount|2\\.97|2\\.70"
+    },
+    "remove_noop": {
+      "description": "The Remove button in the cart does nothing",
+      "model_pattern": "remov"
+    },
+    "coffee_price": {
+      "description": "Coffee is listed at $4.00 but adds $5.00 to the total",
+      "model_pattern": "coffee.*(pric|charg|cost|total|\\$)|(pric|charg|cost|total|\\$).*coffee|\\$?5\\.00|\\$?8\\.00|\\$?9\\.00"
+    },
+    "empty_checkout": {
+      "description": "An order can be placed with an empty cart",
+      "model_pattern": "empty"
+    },
+    "email_validation": {
+      "description": "An invalid email address such as 'not-an-email' is accepted at checkout",
+      "model_pattern": "e-?mail|not-an-email"
+    }
+  },
+  "journeys": {
+    "checkout": {
+      "goal": "Add two croissants to the cart, apply coupon code HELLO, then check out as Test User (test@example.com).",
+      "bugs": [
+        "total",
+        "order_501"
+      ]
+    },
+    "coupons": {
+      "goal": "Add one croissant to the cart. First try the coupon code WRONG and check how the shop handles an invalid code. Then apply HELLO and check that the discount is correct.",
+      "bugs": [
+        "coupon_crash",
+        "coupon_rate"
+      ]
+    },
+    "cart_edit": {
+      "goal": "Add one coffee and one croissant to the cart and check the total. Then remove the coffee from the cart and check the cart and total again.",
+      "bugs": [
+        "coffee_price",
+        "remove_noop"
+      ]
+    },
+    "checkout_validation": {
+      "goal": "Without adding anything to the cart, try to place an order as Test User (test@example.com). Then add one croissant and try to check out as Test User with the email address not-an-email.",
+      "bugs": [
+        "empty_checkout",
+        "email_validation"
+      ]
+    }
+  }
+}

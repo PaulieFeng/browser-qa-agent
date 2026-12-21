@@ -3,15 +3,18 @@
 <head>
 <meta charset="utf-8">
 <title>Bean & Crumb Shop</title>
+<link rel="icon" href="data:,">
 <style>
   body { font-family: sans-serif; max-width: 640px; margin: 2rem auto; }
   .product { border: 1px solid #ccc; padding: .75rem; margin-bottom: .5rem; }
   #cart, #checkout { border-top: 2px solid #333; margin-top: 1.5rem; padding-top: 1rem; }
   label { display: block; margin: .4rem 0; }
+  #cart-items button { margin-left: .5rem; }
 </style>
 </head>
 <body>
 <h1>Bean & Crumb Shop</h1>
+<p>Use coupon code HELLO for 10% off your order.</p>
 
 <div class="product">Croissant · $3.00 <button id="add-croissant">Add croissant to cart</button></div>
 <div class="product">Coffee · $4.00 <button id="add-coffee">Add coffee to cart</button></div>
@@ -28,57 +31,103 @@
 <section id="checkout">
   <h2>Checkout</h2>
   <label>Name <input id="name" name="name"></label>
-  <label>Email <input id="email" name="email" type="email"></label>
+  <label>Email <input id="email" name="email" type="text"></label>
   <button id="place-order">Place order</button>
   <p id="order-msg"></p>
 </section>
 
 <script>
+  // Seeded bugs. Choose them with the URL: ?bugs=all (the default), ?bugs=none,
+  // or a comma-separated list such as ?bugs=total,order_501.
+  // The evaluation harness relies on these ids; see evals/suite.json.
+  const ALL_BUGS = ["total", "coupon_crash", "order_501", "coupon_rate",
+                    "remove_noop", "coffee_price", "empty_checkout", "email_validation"];
+  const raw = new URLSearchParams(location.search).get("bugs");
+  const BUGS = new Set(raw === null || raw === "all" ? ALL_BUGS
+                       : raw === "none" ? [] : raw.split(","));
+  const bug = (id) => BUGS.has(id);
+
   const PRICES = { croissant: 3, coffee: 4 };
   const COUPONS = { HELLO: { discount: 0.1 } };
-  const cart = {};          // item -> quantity
-  let total = 0;
+  const cart = {};    // item -> quantity
+  const lines = {};   // item -> line total in dollars
   let discount = 0;
+
+  function unitPrice(item) {
+    // BUG coffee_price: coffee is listed at $4.00 but charged $5.00
+    return item === "coffee" && bug("coffee_price") ? 5 : PRICES[item];
+  }
 
   function render() {
     const ul = document.getElementById("cart-items");
     const items = Object.keys(cart);
     ul.innerHTML = items.length
-      ? items.map(i => `<li>${i} × ${cart[i]}</li>`).join("")
+      ? items.map(i => `<li>${i} × ${cart[i]} <button data-item="${i}">Remove ${i}</button></li>`).join("")
       : "<li>Your cart is empty.</li>";
+    const total = Object.values(lines).reduce((a, b) => a + b, 0);
     document.getElementById("total").textContent = (total * (1 - discount)).toFixed(2);
   }
 
   function addToCart(item) {
     if (cart[item]) {
-      cart[item] += 1;      // BUG 1: quantity goes up, but the total is not updated
+      cart[item] += 1;
+      // BUG total: the quantity goes up, but the total does not
+      if (!bug("total")) lines[item] += unitPrice(item);
     } else {
       cart[item] = 1;
-      total += PRICES[item];
+      lines[item] = unitPrice(item);
     }
+    render();
+  }
+
+  function removeFromCart(item) {
+    // BUG remove_noop: the Remove button does nothing
+    if (bug("remove_noop")) return;
+    delete cart[item];
+    delete lines[item];
     render();
   }
 
   document.getElementById("add-croissant").onclick = () => addToCart("croissant");
   document.getElementById("add-coffee").onclick = () => addToCart("coffee");
+  document.getElementById("cart-items").onclick = (e) => {
+    if (e.target.dataset.item) removeFromCart(e.target.dataset.item);
+  };
 
   document.getElementById("apply-coupon").onclick = () => {
     const code = document.getElementById("coupon").value.trim().toUpperCase();
-    // BUG 2: an unknown code makes COUPONS[code] undefined, so this throws a TypeError
-    discount = COUPONS[code].discount;
-    document.getElementById("coupon-msg").textContent = `Coupon ${code} applied.`;
+    const msg = document.getElementById("coupon-msg");
+    if (!(code in COUPONS)) {
+      // BUG coupon_crash: an unknown code throws a TypeError instead of showing a message
+      if (bug("coupon_crash")) { discount = COUPONS[code].discount; }
+      msg.textContent = `"${code}" is not a valid coupon code.`;
+      return;
+    }
+    // BUG coupon_rate: HELLO takes 1% off although the page promises 10%
+    discount = bug("coupon_rate") ? 0.01 : COUPONS[code].discount;
+    msg.textContent = `Coupon ${code} applied: 10% off.`;
     render();
   };
 
   document.getElementById("place-order").onclick = async () => {
-    const order = {
-      name: document.getElementById("name").value,
-      email: document.getElementById("email").value,
-      cart,
-    };
-    // BUG 3: this endpoint does not exist, and the response status is never checked
-    await fetch("/api/orders", { method: "POST", body: JSON.stringify(order) });
-    document.getElementById("order-msg").textContent = "Order placed!";
+    const msg = document.getElementById("order-msg");
+    const email = document.getElementById("email").value.trim();
+    // BUG empty_checkout: an order can be placed with an empty cart
+    if (!bug("empty_checkout") && Object.keys(cart).length === 0) {
+      msg.textContent = "Your cart is empty. Add something before checking out.";
+      return;
+    }
+    // BUG email_validation: any text is accepted as an email address
+    if (!bug("email_validation") && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      msg.textContent = "Please enter a valid email address.";
+      return;
+    }
+    // BUG order_501: posts to an endpoint that does not exist, never checks the status,
+    // and still reports success
+    if (bug("order_501")) {
+      await fetch("/api/orders", { method: "POST", body: JSON.stringify({ cart, email }) });
+    }
+    msg.textContent = "Order placed!";
   };
 </script>
 </body>
